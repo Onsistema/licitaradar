@@ -1,0 +1,23 @@
+# ─── LicitaRadar — PNCP Collector Worker ────────────────────────────────────
+# Deploy como Cron Job no Railway.
+# Docs: https://docs.railway.app/reference/config-as-code
+#
+# Como fazer deploy:
+#   1. No Railway: New Project → Deploy from GitHub Repo
+#   2. Selecione o repo e aponte o "Root Directory" para: workers/pncp-collector
+#   3. As variáveis de ambiente abaixo devem ser configuradas no painel do Railway.
+#
+# Variáveis obrigatórias no Railway (Settings → Variables):
+#   SUPABASE_URL
+#   SUPABASE_SERVICE_ROLE_KEY
+
+[build]
+builder = "NIXPACKS"
+
+# ─── Cron Schedule ────────────────────────────────────────────────────────────
+# Formato: "minuto hora dia-do-mês mês dia-da-semana"
+# "0 9 * * 1-5" → Segunda a Sexta, 09:00 UTC (06:00 BRT)
+# "0 9 * * *"   → Todo dia, 09:00 UTC (06:00 BRT)
+[[cron]]
+schedule = "0 9 * * 1-5"
+command = "node index.js"

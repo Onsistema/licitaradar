@@ -1,0 +1,123 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── CSS Variables / Design Tokens ─────────────────────────────────── */
+:root {
+  /* Brand Core */
+  --color-primary:       #0A2540;
+  --color-primary-mid:   #0D2E4E;
+  --color-primary-light: #1A3A5C;
+
+  /* Accent */
+  --color-green:         #00C853;
+  --color-green-dark:    #009C40;
+  --color-green-glow:    rgba(0, 200, 83, 0.20);
+  --color-green-bg:      #00380F;
+
+  /* Neutrals */
+  --color-surface:       #F5F7FA;
+  --color-card:          #FFFFFF;
+  --color-border:        #E2E8F0;
+  --color-muted:         #64748B;
+  --color-muted-light:   #94A3B8;
+
+  /* Dark UI */
+  --color-dark:          #071829;
+  --color-dark-card:     #0D2E4E;
+  --color-dark-border:   #1A3A5C;
+  --color-dark-text:     #B8D0E8;
+
+  /* Shadows */
+  --shadow-card:         0 4px 24px rgba(10, 37, 64, 0.12);
+  --shadow-card-hover:   0 8px 40px rgba(10, 37, 64, 0.20);
+  --shadow-green-glow:   0 0 24px rgba(0, 200, 83, 0.35);
+
+  /* Radius */
+  --radius-sm:  8px;
+  --radius-md:  12px;
+  --radius-lg:  16px;
+  --radius-xl:  24px;
+  --radius-2xl: 32px;
+}
+
+/* ── Base ────────────────────────────────────────────────────────────── */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Brand Typography ────────────────────────────────────────────────── */
+.brand-heading {
+  font-family: 'Montserrat', 'Inter', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* ── LicitaRadar Logo Text Treatment ───────────────────────────────── */
+.logo-licita { color: var(--color-primary); font-weight: 800; }
+.logo-radar  { color: var(--color-green);   font-weight: 800; }
+
+/* ── Radar Animation ─────────────────────────────────────────────────── */
+@keyframes radar-pulse {
+  0%   { transform: scale(0.8); opacity: 0.8; }
+  70%  { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+@keyframes radar-scan {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.radar-ring {
+  animation: radar-pulse 2s cubic-bezier(0.215, 0.610, 0.355, 1.000) infinite;
+}
+
+.radar-scan {
+  animation: radar-scan 3s linear infinite;
+  transform-origin: center;
+}
+
+.fade-in-up {
+  animation: fade-in-up 0.4s ease-out forwards;
+}
+
+/* ── Skeleton Loading ────────────────────────────────────────────────── */
+.skeleton {
+  background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8px;
+}
+
+/* ── Scrollbar ───────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-muted-light); }
+
+/* ── Selection ───────────────────────────────────────────────────────── */
+::selection {
+  background-color: var(--color-green);
+  color: white;
+}

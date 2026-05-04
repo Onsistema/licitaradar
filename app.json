@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "LicitaRadar",
+    "slug": "licitaradar",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1a2f5e"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "scheme": "licitaradar",
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

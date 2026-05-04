@@ -1,0 +1,14 @@
+# Railway — Deploy do Worker PNCP Collector
+# Este arquivo instrui o Railway a executar o worker como cron job diário.
+# Docs: https://docs.railway.app/reference/config-as-code
+
+[build]
+builder = "NIXPACKS"
+
+[deploy]
+startCommand = "node workers/pncp-collector/index.js"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 3
+
+# Para executar como cron: no painel Railway > Settings > Cron Schedule
+# Exemplo: "0 6 * * 1-5"  →  Todo dia útil às 06:00 BRT (09:00 UTC)
