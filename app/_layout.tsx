@@ -7,10 +7,13 @@ import '../global.css';
 
 const queryClient = new QueryClient();
 
+import { useState } from 'react';
+
 function AuthGuard() {
   const router = useRouter();
   const segments = useSegments();
   const { session, setSession, setUser, setIsAdmin } = useAuthStore();
+  const [isInitialized, setIsInitialized] = useState(false);
 
   const ADMIN_EMAIL = process.env.EXPO_PUBLIC_ADMIN_EMAIL || '';
 
@@ -27,23 +30,25 @@ function AuthGuard() {
       setSession(sess);
       setUser(sess?.user ?? null);
       setIsAdmin(sess?.user?.email === ADMIN_EMAIL);
+      setIsInitialized(true);
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
-    const inAuthGroup = segments[0] === '(auth)';
-    const inAppGroup = segments[0] === '(app)';
+    if (!isInitialized) return;
 
-    if (!session && inAppGroup) {
-      // Sem sessão tentando acessar área protegida → login
+    const inAuthGroup = segments[0] === '(auth)';
+
+    if (!session && !inAuthGroup) {
+      // Sem sessão tentando acessar raiz ou área protegida → login
       router.replace('/(auth)/login');
     } else if (session && (inAuthGroup || segments[0] === undefined)) {
       // Com sessão na área pública → dashboard
       router.replace('/(app)/dashboard');
     }
-  }, [session, segments]);
+  }, [session, segments, isInitialized]);
 
   return <Slot />;
 }

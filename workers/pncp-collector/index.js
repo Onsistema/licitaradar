@@ -12,6 +12,16 @@ const supabase = createClient(
 // ─── Configuração da API PNCP (Validada e funcionando) ──────────────
 const pncpApi = axios.create({
   baseURL: 'https://pncp.gov.br/api/consulta/v1',
+  timeout: 60000, // Aumentado para 60s devido à lentidão do PNCP
+});
+
+// ─── Configuração da API DeepSeek ────────────────────────────────────
+const deepseekApi = axios.create({
+  baseURL: 'https://api.deepseek.com/v1',
+  headers: {
+    'Authorization': `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+    'Content-Type': 'application/json'
+  },
   timeout: 30000,
 });
 
@@ -28,74 +38,122 @@ const pncpApi = axios.create({
 const MODALIDADES_MONITORADAS = [6, 4, 5, 7, 8, 9];
 
 // ─── Agente: Busca de Licitações ─────────────────────────────────────
-async function buscarLicitacoesDoDia() {
-  const hoje = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  console.log(`\n📡 Buscando licitações do dia ${hoje} no PNCP...`);
-
+async function buscarLicitacoesRecentes(diasParaTras = 14) {
   const todasLicitacoes = [];
+  
+  // Cria array de datas para iterar dia por dia
+  const datas = [];
+  for (let i = 0; i <= diasParaTras; i++) {
+    const dataObj = new Date();
+    dataObj.setDate(dataObj.getDate() - i);
+    datas.push(dataObj.toISOString().slice(0, 10).replace(/-/g, ''));
+  }
 
-  for (const codigoModalidade of MODALIDADES_MONITORADAS) {
-    try {
+  console.log(`\n📡 Buscando licitações dos últimos ${diasParaTras} dias (pesquisa diária com auto-retry)...`);
+
+  for (const dia of datas) {
+    console.log(`\n📅 Analisando data: ${dia}`);
+    
+    for (const codigoModalidade of MODALIDADES_MONITORADAS) {
       let pagina = 1;
       let totalPaginas = 1;
 
       while (pagina <= totalPaginas) {
-        const res = await pncpApi.get('/contratacoes/publicacao', {
-          params: {
-            dataInicial: hoje,
-            dataFinal: hoje,
-            codigoModalidadeContratacao: codigoModalidade,
-            pagina,
-            tamanhoPagina: 50,
-          },
-        });
+        let sucesso = false;
+        let tentativas = 3;
+        
+        while (tentativas > 0 && !sucesso) {
+          try {
+            const res = await pncpApi.get('/contratacoes/publicacao', {
+              params: {
+                dataInicial: dia,
+                dataFinal: dia,
+                codigoModalidadeContratacao: codigoModalidade,
+                pagina,
+                tamanhoPagina: 50,
+              },
+            });
 
-        const { data, totalPaginas: tp, totalRegistros } = res.data;
-        totalPaginas = tp || 1;
+            const { data, totalPaginas: tp, totalRegistros } = res.data;
+            totalPaginas = tp || 1;
 
-        if (data && data.length > 0) {
-          todasLicitacoes.push(...data);
+            if (data && data.length > 0) {
+              todasLicitacoes.push(...data);
+            }
+
+            if (pagina === 1 && totalRegistros > 0) {
+              console.log(`   ✅ Mod ${codigoModalidade}: ${totalRegistros} licitações encontradas.`);
+            }
+            sucesso = true; // Deu certo, sai do loop de retry
+
+          } catch (err) {
+            tentativas--;
+            
+            // 404 significa que não existem licitações para este dia/modalidade (não é falha de servidor)
+            if (err.response?.status === 404) {
+              sucesso = true; 
+              break;
+            }
+            
+            if (tentativas === 0) {
+              console.log(`   ❌ Mod ${codigoModalidade} (Pág ${pagina}): Falha persistente após 3 tentativas (${err.message})`);
+            } else {
+              console.log(`   ⚠️ Mod ${codigoModalidade} (Pág ${pagina}): ${err.message}. Retentando em 3s...`);
+              await new Promise(r => setTimeout(r, 3000)); // Espera 3 segundos antes do retry
+            }
+          }
         }
-
-        if (pagina === 1 && totalRegistros > 0) {
-          console.log(`   ✅ Modalidade ${codigoModalidade}: ${totalRegistros} licitações encontradas.`);
-        }
-
         pagina++;
-      }
-    } catch (err) {
-      if (err.response?.status !== 404) {
-        console.log(`   ⚠️  Modalidade ${codigoModalidade}: ${err.message}`);
       }
     }
   }
 
-  console.log(`\n📊 Total coletado no PNCP hoje: ${todasLicitacoes.length} licitações.\n`);
+  console.log(`\n📊 Total coletado no período: ${todasLicitacoes.length} licitações.\n`);
   return todasLicitacoes;
 }
 
-// ─── Agente: Filtro por Nicho de Cada Cliente ────────────────────────
-function licitacaoRelevante(licitacao, cliente) {
-  const objeto = (licitacao.objetoCompra || '').toLowerCase();
-  const nicho = (cliente.nicho || '').toLowerCase();
+// ─── Agente: Filtro Inteligente via DeepSeek AI ──────────────────────
+async function analisarLicitacaoComIA(licitacao, cliente) {
+  const objeto = (licitacao.objetoCompra || '').trim();
+  const nicho = (cliente.nicho || '').trim();
 
   if (!nicho) return false;
 
-  // Filtra por valor mínimo se configurado
+  // 1. Filtros estáticos mantidos para economizar chamadas à API
   if (cliente.valor_minimo && licitacao.valorTotalEstimado) {
     if (Number(licitacao.valorTotalEstimado) < Number(cliente.valor_minimo)) return false;
   }
 
-  // Filtra por estado se configurado
   if (cliente.estado) {
     const ufLicitacao = (licitacao.unidadeOrgao?.ufSigla || '').toLowerCase();
     const ufCliente = cliente.estado.toLowerCase();
     if (ufLicitacao && ufLicitacao !== ufCliente) return false;
   }
 
-  // Palavras-chave do nicho (separadas por vírgula)
-  const palavrasChave = nicho.split(',').map(p => p.trim()).filter(Boolean);
-  return palavrasChave.some(palavra => objeto.includes(palavra));
+  if (!objeto) return false;
+
+  // 2. Análise Semântica com DeepSeek
+  const prompt = `Você é um analista de licitações. Analise se o objeto da licitação abaixo é uma oportunidade RELEVANTE e DIRETA para uma empresa que atua no nicho de: "${nicho}".
+  
+Objeto da Licitação: "${objeto}"
+  
+Responda APENAS "SIM" se for uma boa oportunidade, ou "NAO" se não for.`;
+
+  try {
+    const response = await deepseekApi.post('/chat/completions', {
+      model: 'deepseek-chat',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.1,
+      max_tokens: 10
+    });
+
+    const respostaIA = response.data.choices[0].message.content.trim().toUpperCase();
+    return respostaIA.includes('SIM');
+  } catch (error) {
+    // Se a API falhar (ex: rate limit), cai para o fallback básico para não perder a licitação
+    const palavrasChave = nicho.split(',').map(p => p.trim().toLowerCase()).filter(Boolean);
+    return palavrasChave.some(palavra => objeto.toLowerCase().includes(palavra));
+  }
 }
 
 // ─── Agente: Gerador de Alertas ──────────────────────────────────────
@@ -146,8 +204,8 @@ async function run() {
     }
     console.log(`✅ ${clientes.length} cliente(s) ATIVO(s) encontrado(s).`);
 
-    // 2. Buscar licitações do dia
-    const licitacoes = await buscarLicitacoesDoDia();
+    // 2. Buscar licitações das últimas 2 semanas
+    const licitacoes = await buscarLicitacoesRecentes(14);
 
     if (licitacoes.length === 0) {
       console.log('⚠️  Nenhuma licitação encontrada hoje. Encerrando.');
@@ -157,10 +215,17 @@ async function run() {
     // 3. Para cada cliente, filtrar e salvar alertas
     let totalAlertas = 0;
     for (const cliente of clientes) {
-      const relevantes = licitacoes.filter(l => licitacaoRelevante(l, cliente));
+      console.log(`⏳ Analisando ${licitacoes.length} licitações com IA para o cliente: ${cliente.nome}...`);
+      
+      const relevantes = [];
+      for (const licitacao of licitacoes) {
+        if (await analisarLicitacaoComIA(licitacao, cliente)) {
+          relevantes.push(licitacao);
+        }
+      }
 
       if (relevantes.length === 0) {
-        console.log(`⏳ ${cliente.nome}: nenhuma licitação casou com o nicho "${cliente.nicho}" hoje.`);
+        console.log(`   📉 ${cliente.nome}: nenhuma licitação relevante encontrada pela IA hoje.`);
         continue;
       }
 
